@@ -6,10 +6,10 @@
   const names = document.getElementById("coupleNames");
   const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
-  const REVEAL_MS = 1280;
-  const RECEDE_MS = 1680;
-  const OPEN_DONE_MS = 2140;
-  const CLOSE_MS = 980;
+  const REVEAL_MS = 980;
+  const RECEDE_MS = 1040;
+  const OPEN_DONE_MS = 1320;
+  const CLOSE_MS = 920;
   let opening = false;
   let closing = false;
   let timers = [];
@@ -26,7 +26,7 @@
   }
 
   function motionNodes() {
-    return stage.querySelectorAll(".flap, .flap-face, .wax-seal, .envelope-letter, .envelope-glow");
+    return stage.querySelectorAll(".flap-top, .flap-face, .wax-seal, .envelope-letter, .envelope, .envelope-glow");
   }
 
   function armMotion() {
@@ -34,6 +34,7 @@
       node.style.willChange = "transform, opacity";
     });
     invitation.style.willChange = "transform, opacity";
+    stage.style.willChange = "transform, opacity";
   }
 
   function disarmMotion() {
@@ -124,7 +125,7 @@
     stage.removeAttribute("aria-hidden");
     window.scrollTo(0, 0);
 
-    wait(220, () => {
+    wait(180, () => {
       stage.classList.remove("is-unfolded");
     });
     wait(CLOSE_MS, resetClosed);
@@ -228,6 +229,7 @@
   }
 
   seal.addEventListener("click", openInvite);
+  stage.addEventListener("click", openInvite);
   closeBtn.addEventListener("click", closeInvite);
   document.getElementById("saveCalendar").addEventListener("click", downloadCalendar);
   openMapPicker.addEventListener("click", openPicker);
