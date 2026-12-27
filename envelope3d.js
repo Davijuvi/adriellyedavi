@@ -217,18 +217,30 @@ function makeCardTexture(couple, branch, aspect, full = false) {
 function makeHintTexture() {
   const canvas = document.createElement("canvas");
   canvas.width = 1024;
-  canvas.height = 160;
+  canvas.height = 220;
   const ctx = canvas.getContext("2d");
   ctx.clearRect(0, 0, canvas.width, canvas.height);
-  ctx.font = "600 42px 'Cormorant Garamond', Palatino, Georgia, serif";
+
+  const pillW = 900;
+  const pillH = 148;
+  const pillX = (canvas.width - pillW) / 2;
+  const pillY = (canvas.height - pillH) / 2;
+  const radius = pillH / 2;
+  ctx.beginPath();
+  ctx.moveTo(pillX + radius, pillY);
+  ctx.arcTo(pillX + pillW, pillY, pillX + pillW, pillY + pillH, radius);
+  ctx.arcTo(pillX + pillW, pillY + pillH, pillX, pillY + pillH, radius);
+  ctx.arcTo(pillX, pillY + pillH, pillX, pillY, radius);
+  ctx.arcTo(pillX, pillY, pillX + pillW, pillY, radius);
+  ctx.closePath();
+  ctx.fillStyle = "rgba(246, 242, 232, 0.9)";
+  ctx.fill();
+
+  ctx.font = "700 68px 'Cormorant Garamond', Palatino, Georgia, serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.lineJoin = "round";
-  ctx.strokeStyle = "rgba(251, 247, 238, 0.92)";
-  ctx.lineWidth = 10;
-  ctx.strokeText("TOQUE PARA ABRIR", canvas.width / 2, canvas.height / 2);
-  ctx.fillStyle = "#2F2C22";
-  ctx.fillText("TOQUE PARA ABRIR", canvas.width / 2, canvas.height / 2);
+  ctx.fillStyle = "#363d2c";
+  ctx.fillText("TOQUE PARA ABRIR", canvas.width / 2, canvas.height / 2 + 2);
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.needsUpdate = true;
@@ -496,14 +508,14 @@ export async function createEnvelopeExperience(canvas, hooks) {
   flapPivot.add(seal);
 
   const hint = new THREE.Mesh(
-    new THREE.PlaneGeometry(1.7, 0.26),
+    new THREE.PlaneGeometry(1.92, 0.41),
     new THREE.MeshBasicMaterial({
       map: makeHintTexture(),
       transparent: true,
       depthWrite: false,
     })
   );
-  hint.position.set(0, seal.position.y - 0.48, 0.024);
+  hint.position.set(0, seal.position.y - 0.58, 0.03);
   flapPivot.add(hint);
 
   const shadow = new THREE.Mesh(
@@ -531,18 +543,37 @@ export async function createEnvelopeExperience(canvas, hooks) {
   const targetCameraPos = new THREE.Vector3();
   const targetCameraQuat = new THREE.Quaternion();
   const targetCardPos = new THREE.Vector3();
+  const cameraClosedPos = new THREE.Vector3();
+  const cameraOpenPos = new THREE.Vector3();
+  const cameraClosedLook = new THREE.Vector3(0, -0.55, 0);
+  const cameraOpenLook = new THREE.Vector3(0, -0.08, 0);
+  const cameraLook = new THREE.Vector3();
+
+  function placeCamera(dist, elevation, lookY, targetPos) {
+    targetPos.set(0, dist * Math.sin(elevation) + lookY, dist * Math.cos(elevation));
+  }
 
   function fitCamera() {
     const aspect = camera.aspect || 1;
-    const widthFrac = aspect < 0.85 ? 0.84 : 0.34;
     const fov = THREE.MathUtils.degToRad(camera.fov);
-    let dist = (W / widthFrac) / (2 * Math.tan(fov / 2) * aspect);
-    const neededH = H + flapLen * 1.55;
-    const visibleH = 2 * dist * Math.tan(fov / 2);
-    if (neededH / visibleH > 0.9) dist *= (neededH / visibleH) / 0.9;
-    const elevation = aspect < 0.85 ? 0.46 : 0.4;
-    cameraBase.z = dist * Math.cos(elevation);
-    cameraBase.y = dist * Math.sin(elevation) - 0.15;
+    const tan = Math.tan(fov / 2);
+    const closedFrac = aspect < 0.85 ? 0.845 : 0.42;
+    let closedDist = (W / closedFrac) / (2 * tan * aspect);
+    const closedVisibleH = 2 * closedDist * tan;
+    const closedSpan = H * 1.08;
+    if (closedSpan > closedVisibleH * 0.9) closedDist *= closedSpan / (closedVisibleH * 0.9);
+
+    const openSpan = H + flapLen * 1.42;
+    let openDist = openSpan / (0.9 * 2 * tan);
+    const openFrac = aspect < 0.85 ? 0.7 : 0.32;
+    const openWidthDist = (W / openFrac) / (2 * tan * aspect);
+    openDist = Math.max(openDist, openWidthDist, closedDist * 1.16);
+
+    const closedElevation = aspect < 0.85 ? 0.22 : 0.2;
+    const openElevation = aspect < 0.85 ? 0.4 : 0.36;
+    placeCamera(closedDist, closedElevation, cameraClosedLook.y, cameraClosedPos);
+    placeCamera(openDist, openElevation, cameraOpenLook.y, cameraOpenPos);
+    cameraBase.copy(cameraClosedPos);
   }
 
   function visibleInviteAspect() {
@@ -615,10 +646,10 @@ export async function createEnvelopeExperience(canvas, hooks) {
   }
 
   function frameCamera(p) {
-    const open = easeInOutCubic(span(p, 0.12, 0.62));
-    camera.position.z = cameraBase.z + open * 0.85;
-    camera.position.y = cameraBase.y + open * 0.35;
-    camera.lookAt(0, -0.62 + open * 0.55, 0);
+    const dolly = easeInOutCubic(span(p, 0.08, 0.68));
+    camera.position.lerpVectors(cameraClosedPos, cameraOpenPos, dolly);
+    cameraLook.lerpVectors(cameraClosedLook, cameraOpenLook, dolly);
+    camera.lookAt(cameraLook);
   }
 
   function prepareMatch() {
