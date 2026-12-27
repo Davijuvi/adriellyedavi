@@ -6,56 +6,128 @@
   const names = document.getElementById("coupleNames");
   const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
-  const OPEN_MS = 1280;
+  const REVEAL_MS = 1280;
+  const RECEDE_MS = 1680;
+  const OPEN_DONE_MS = 2140;
+  const CLOSE_MS = 980;
   let opening = false;
+  let closing = false;
+  let timers = [];
+
+  function wait(ms, fn) {
+    const id = window.setTimeout(fn, ms);
+    timers.push(id);
+    return id;
+  }
+
+  function clearTimers() {
+    timers.forEach((id) => window.clearTimeout(id));
+    timers = [];
+  }
+
+  function motionNodes() {
+    return stage.querySelectorAll(".flap, .flap-face, .wax-seal, .envelope-letter, .envelope-glow");
+  }
+
+  function armMotion() {
+    motionNodes().forEach((node) => {
+      node.style.willChange = "transform, opacity";
+    });
+    invitation.style.willChange = "transform, opacity";
+  }
+
+  function disarmMotion() {
+    motionNodes().forEach((node) => {
+      node.style.willChange = "auto";
+    });
+    invitation.style.willChange = "auto";
+    stage.style.willChange = "auto";
+  }
 
   function showInvitation() {
     stage.classList.add("is-revealing");
     invitation.classList.add("is-visible");
+    invitation.classList.remove("is-closing");
     invitation.removeAttribute("aria-hidden");
     invitation.removeAttribute("inert");
     document.body.classList.add("invite-open");
     document.body.classList.remove("envelope-closed");
     window.scrollTo(0, 0);
+  }
 
-    const dissolve = () => {
-      stage.classList.add("is-open");
-      stage.setAttribute("aria-hidden", "true");
-      window.setTimeout(() => stage.classList.remove("is-opening", "is-revealing"), 340);
-      names.focus({ preventScroll: true });
-      opening = false;
-    };
-
-    if (reduceMotion.matches) dissolve();
-    else window.setTimeout(dissolve, 260);
+  function finishOpen() {
+    stage.classList.add("is-open");
+    stage.setAttribute("aria-hidden", "true");
+    stage.classList.remove("is-opening", "is-revealing", "is-receding");
+    disarmMotion();
+    names.focus({ preventScroll: true });
+    opening = false;
   }
 
   function openInvite() {
-    if (opening || stage.classList.contains("is-open")) return;
+    if (opening || closing || stage.classList.contains("is-open")) return;
     opening = true;
     seal.disabled = true;
+    clearTimers();
 
     if (reduceMotion.matches) {
       showInvitation();
+      finishOpen();
       return;
     }
 
+    stage.classList.remove("is-closing", "is-open");
     stage.classList.add("is-opening");
-    window.setTimeout(showInvitation, OPEN_MS);
+    armMotion();
+    wait(REVEAL_MS, showInvitation);
+    wait(RECEDE_MS, () => {
+      stage.classList.add("is-receding");
+    });
+    wait(OPEN_DONE_MS, finishOpen);
   }
 
-  function closeInvite() {
-    stage.classList.remove("is-opening", "is-revealing", "is-open");
+  function resetClosed() {
+    stage.classList.remove("is-opening", "is-revealing", "is-receding", "is-open", "is-closing", "is-unfolded");
     stage.removeAttribute("aria-hidden");
-    invitation.classList.remove("is-visible");
+    disarmMotion();
+    invitation.classList.remove("is-visible", "is-closing");
     invitation.setAttribute("aria-hidden", "true");
     invitation.setAttribute("inert", "");
     document.body.classList.remove("invite-open");
     document.body.classList.add("envelope-closed");
     seal.disabled = false;
     opening = false;
+    closing = false;
     window.scrollTo(0, 0);
     seal.focus({ preventScroll: true });
+  }
+
+  function closeInvite() {
+    if (closing) return;
+    if (opening && !invitation.classList.contains("is-visible")) return;
+    opening = false;
+    closing = true;
+    clearTimers();
+
+    if (reduceMotion.matches) {
+      resetClosed();
+      return;
+    }
+
+    invitation.classList.add("is-closing");
+    invitation.classList.remove("is-visible");
+    document.body.classList.remove("invite-open");
+    document.body.classList.add("envelope-closed");
+    stage.classList.remove("is-open", "is-revealing", "is-receding");
+    stage.classList.add("is-unfolded", "is-closing");
+    armMotion();
+    stage.removeAttribute("aria-hidden");
+    window.scrollTo(0, 0);
+
+    wait(220, () => {
+      stage.classList.remove("is-unfolded");
+    });
+    wait(CLOSE_MS, resetClosed);
   }
 
   function downloadCalendar() {
@@ -81,8 +153,9 @@
       "DTEND;TZID=America/Maceio:20270116T193000",
       "SUMMARY:Noivado de Adrielly e Davi",
       "LOCATION:Casa da Tia Goretti\\, Rua das Pedras\\, depois da Escola Municipal Dr. Cláudio\\, Marechal Deodoro - AL",
-      "DESCRIPTION:Noivado de Adrielly e Davi\\nhttps://maps.app.goo.gl/XNcnbdgctPmjZQ8t9",
-      "URL:https://maps.app.goo.gl/XNcnbdgctPmjZQ8t9",
+      "GEO:-9.748111;-35.876324",
+      "DESCRIPTION:Noivado de Adrielly e Davi\\nhttps://maps.app.goo.gl/Gjhd4QLFgvyAfEpeA",
+      "URL:https://maps.app.goo.gl/Gjhd4QLFgvyAfEpeA",
       "END:VEVENT",
       "END:VCALENDAR",
     ];
@@ -98,9 +171,75 @@
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
+  const mapPicker = document.getElementById("mapPicker");
+  const openMapPicker = document.getElementById("openMapPicker");
+  const closeMapPicker = document.getElementById("closeMapPicker");
+  const copyMapAddress = document.getElementById("copyMapAddress");
+  const copyMapStatus = document.getElementById("copyMapStatus");
+  const mapOptionGeo = document.getElementById("mapOptionGeo");
+  const copyText = "Casa da Tia Goretti - Rua das Pedras, depois da Escola Municipal Dr. Cláudio, Marechal Deodoro - AL (https://maps.app.goo.gl/Gjhd4QLFgvyAfEpeA)";
+  const isAndroid = /Android/i.test(navigator.userAgent);
+  let lastFocus = null;
+  let copyResetTimer = 0;
+
+  if (isAndroid) mapOptionGeo.hidden = false;
+
+  function openPicker(event) {
+    event.preventDefault();
+    lastFocus = document.activeElement;
+    mapPicker.hidden = false;
+    document.body.classList.add("map-picker-open");
+    closeMapPicker.focus({ preventScroll: true });
+  }
+
+  function closePicker() {
+    if (mapPicker.hidden) return;
+    mapPicker.hidden = true;
+    document.body.classList.remove("map-picker-open");
+    copyMapStatus.textContent = "Copiar o endereço e o link";
+    if (lastFocus && typeof lastFocus.focus === "function") {
+      lastFocus.focus({ preventScroll: true });
+    }
+  }
+
+  async function copyAddress() {
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(copyText);
+      } else {
+        const field = document.createElement("textarea");
+        field.value = copyText;
+        field.setAttribute("readonly", "");
+        field.style.position = "fixed";
+        field.style.left = "-9999px";
+        document.body.appendChild(field);
+        field.select();
+        document.execCommand("copy");
+        field.remove();
+      }
+      copyMapStatus.textContent = "Endereço copiado!";
+      window.clearTimeout(copyResetTimer);
+      copyResetTimer = window.setTimeout(() => {
+        copyMapStatus.textContent = "Copiar o endereço e o link";
+      }, 1800);
+    } catch (error) {
+      copyMapStatus.textContent = "Não foi possível copiar";
+    }
+  }
+
   seal.addEventListener("click", openInvite);
   closeBtn.addEventListener("click", closeInvite);
   document.getElementById("saveCalendar").addEventListener("click", downloadCalendar);
+  openMapPicker.addEventListener("click", openPicker);
+  closeMapPicker.addEventListener("click", closePicker);
+  copyMapAddress.addEventListener("click", copyAddress);
+  mapPicker.addEventListener("click", (event) => {
+    if (event.target.closest("[data-close-map-picker]")) closePicker();
+    if (event.target.closest(".map-option[href]")) closePicker();
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") closePicker();
+  });
 
   document.body.classList.add("envelope-closed");
   invitation.setAttribute("inert", "");
