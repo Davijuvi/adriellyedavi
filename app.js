@@ -1,56 +1,30 @@
 (() => {
   const stage = document.getElementById("envelopeStage");
+  const canvas = document.getElementById("envelopeCanvas");
+  const fallback = document.getElementById("envelopeFallback");
   const invitation = document.getElementById("invitation");
   const seal = document.getElementById("openSeal");
   const closeBtn = document.getElementById("closeInvite");
   const names = document.getElementById("coupleNames");
   const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
-  const REVEAL_MS = 980;
-  const RECEDE_MS = 1040;
-  const OPEN_DONE_MS = 1320;
-  const CLOSE_MS = 920;
   let opening = false;
   let closing = false;
-  let timers = [];
+  let envelopeScene = null;
 
-  function wait(ms, fn) {
-    const id = window.setTimeout(fn, ms);
-    timers.push(id);
-    return id;
-  }
-
-  function clearTimers() {
-    timers.forEach((id) => window.clearTimeout(id));
-    timers = [];
-  }
-
-  function motionNodes() {
-    return stage.querySelectorAll(".flap-top, .flap-face, .wax-seal, .envelope-letter, .envelope, .envelope-glow");
-  }
-
-  function armMotion() {
-    motionNodes().forEach((node) => {
-      node.style.willChange = "transform, opacity";
-    });
-    invitation.style.willChange = "transform, opacity";
-    stage.style.willChange = "transform, opacity";
-  }
-
-  function disarmMotion() {
-    motionNodes().forEach((node) => {
-      node.style.willChange = "auto";
-    });
-    invitation.style.willChange = "auto";
-    stage.style.willChange = "auto";
+  function useFallback() {
+    stage.classList.add("is-fallback");
+    fallback.hidden = false;
+    canvas.hidden = true;
   }
 
   function showInvitation() {
     stage.classList.add("is-revealing");
-    invitation.classList.add("is-visible");
+    invitation.classList.add("is-visible", "is-handoff");
     invitation.classList.remove("is-closing");
     invitation.removeAttribute("aria-hidden");
     invitation.removeAttribute("inert");
+    invitation.scrollTop = 0;
     document.body.classList.add("invite-open");
     document.body.classList.remove("envelope-closed");
     window.scrollTo(0, 0);
@@ -60,7 +34,7 @@
     stage.classList.add("is-open");
     stage.setAttribute("aria-hidden", "true");
     stage.classList.remove("is-opening", "is-revealing", "is-receding");
-    disarmMotion();
+    if (envelopeScene) envelopeScene.stopLoop();
     names.focus({ preventScroll: true });
     opening = false;
   }
@@ -69,9 +43,8 @@
     if (opening || closing || stage.classList.contains("is-open")) return;
     opening = true;
     seal.disabled = true;
-    clearTimers();
 
-    if (reduceMotion.matches) {
+    if (reduceMotion.matches || !envelopeScene) {
       showInvitation();
       finishOpen();
       return;
@@ -79,23 +52,18 @@
 
     stage.classList.remove("is-closing", "is-open");
     stage.classList.add("is-opening");
-    armMotion();
-    wait(REVEAL_MS, showInvitation);
-    wait(RECEDE_MS, () => {
-      stage.classList.add("is-receding");
-    });
-    wait(OPEN_DONE_MS, finishOpen);
+    envelopeScene.open();
   }
 
   function resetClosed() {
-    stage.classList.remove("is-opening", "is-revealing", "is-receding", "is-open", "is-closing", "is-unfolded");
+    stage.classList.remove("is-opening", "is-revealing", "is-receding", "is-open", "is-closing");
     stage.removeAttribute("aria-hidden");
-    disarmMotion();
-    invitation.classList.remove("is-visible", "is-closing");
+    invitation.classList.remove("is-visible", "is-closing", "is-handoff");
     invitation.setAttribute("aria-hidden", "true");
     invitation.setAttribute("inert", "");
     document.body.classList.remove("invite-open");
     document.body.classList.add("envelope-closed");
+    if (envelopeScene) envelopeScene.showClosed();
     seal.disabled = false;
     opening = false;
     closing = false;
@@ -108,27 +76,45 @@
     if (opening && !invitation.classList.contains("is-visible")) return;
     opening = false;
     closing = true;
-    clearTimers();
 
-    if (reduceMotion.matches) {
+    if (reduceMotion.matches || !envelopeScene) {
       resetClosed();
       return;
     }
 
+    invitation.scrollTop = 0;
+    window.scrollTo(0, 0);
     invitation.classList.add("is-closing");
     invitation.classList.remove("is-visible");
     document.body.classList.remove("invite-open");
     document.body.classList.add("envelope-closed");
-    stage.classList.remove("is-open", "is-revealing", "is-receding");
-    stage.classList.add("is-unfolded", "is-closing");
-    armMotion();
+    stage.classList.remove("is-open", "is-revealing");
+    stage.classList.add("is-closing");
     stage.removeAttribute("aria-hidden");
-    window.scrollTo(0, 0);
+    envelopeScene.close();
+  }
 
-    wait(180, () => {
-      stage.classList.remove("is-unfolded");
-    });
-    wait(CLOSE_MS, resetClosed);
+  async function bootEnvelope() {
+    if (reduceMotion.matches) {
+      useFallback();
+      return;
+    }
+    try {
+      const module = await import("./envelope3d.js");
+      if (!module.webglAvailable()) {
+        useFallback();
+        return;
+      }
+      envelopeScene = await module.createEnvelopeExperience(canvas, {
+        onHandoff: showInvitation,
+        onOpened: finishOpen,
+        onClosed: resetClosed,
+        onContextLost: useFallback,
+      });
+      window.__envelopeScene = envelopeScene;
+    } catch (error) {
+      useFallback();
+    }
   }
 
   function downloadCalendar() {
@@ -229,8 +215,8 @@
   }
 
   seal.addEventListener("click", openInvite);
-  stage.addEventListener("click", openInvite);
   closeBtn.addEventListener("click", closeInvite);
+  bootEnvelope();
   document.getElementById("saveCalendar").addEventListener("click", downloadCalendar);
   openMapPicker.addEventListener("click", openPicker);
   closeMapPicker.addEventListener("click", closePicker);
