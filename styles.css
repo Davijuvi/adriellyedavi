@@ -130,7 +130,7 @@ a {
 }
 
 .fallback-envelope {
-  width: min(86vw, 360px);
+  width: min(90vw, 420px);
   aspect-ratio: 3 / 4;
   border-radius: 4px;
   background:
@@ -147,12 +147,15 @@ a {
 
 .fallback-hint {
   position: absolute;
-  top: calc(50% + clamp(78px, 18vw, 108px));
+  top: calc(50% + clamp(86px, 20vw, 118px));
   margin: 0;
-  color: #2F2C22;
-  font-size: 0.78rem;
-  font-weight: 600;
-  letter-spacing: 0.22em;
+  padding: 0.38rem 0.9rem;
+  border-radius: 999px;
+  background: rgba(246, 242, 232, 0.9);
+  color: #363d2c;
+  font-size: 0.95rem;
+  font-weight: 700;
+  letter-spacing: 0.16em;
 }
 
 .envelope-hit {
