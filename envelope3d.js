@@ -409,10 +409,34 @@ export async function createEnvelopeExperience(canvas, hooks) {
 
   const lip = new THREE.Mesh(
     new THREE.PlaneGeometry(W, 0.018),
-    new THREE.MeshStandardMaterial({ color: 0xd9d0bc, roughness: 0.9 })
+    new THREE.MeshStandardMaterial({
+      color: 0xd9d0bc,
+      roughness: 0.9,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+    })
   );
   lip.position.set(0, pocketTop, 0.1);
+  lip.renderOrder = 1;
   envelope.add(lip);
+
+  const closedFrontGeo = new THREE.PlaneGeometry(W, H);
+  applyPaperUVs(closedFrontGeo, paperW, paperH);
+  const closedFront = new THREE.Mesh(
+    closedFrontGeo,
+    new THREE.MeshStandardMaterial({
+      map: paperMap,
+      roughness: 0.88,
+      metalness: 0.01,
+      transparent: true,
+      opacity: 1,
+      depthWrite: true,
+    })
+  );
+  closedFront.position.z = 0.112;
+  closedFront.renderOrder = 0;
+  envelope.add(closedFront);
 
   const flapClosedZ = 0.132;
   const flapPivot = new THREE.Group();
@@ -422,10 +446,11 @@ export async function createEnvelopeExperience(canvas, hooks) {
   // ShapeGeometry triangles drop out of the lit, textured pass on some GPUs
   // as soon as the seal fades or the flap rotates. A plain indexed buffer keeps
   // the same paper, lighting, and fold, and stays visible through the opening.
+  const flapInset = 0.02;
   const flapGeo = new THREE.BufferGeometry();
   flapGeo.setAttribute("position", new THREE.Float32BufferAttribute([
-    -W / 2, 0, 0,
-    W / 2, 0, 0,
+    -W / 2 + flapInset, 0, 0,
+    W / 2 - flapInset, 0, 0,
     0, -flapLen, 0,
   ], 3));
   flapGeo.setAttribute("normal", new THREE.Float32BufferAttribute([
@@ -454,16 +479,37 @@ export async function createEnvelopeExperience(canvas, hooks) {
   flapPivot.add(flapBack);
 
   const creaseMaterial = new THREE.MeshBasicMaterial({
-    color: 0x6a5d48,
+    color: 0x8a7b64,
     transparent: true,
-    opacity: 0.42,
+    opacity: 0.2,
     depthWrite: false,
   });
   const flapEdge = new THREE.Group();
-  const leftCrease = new THREE.Mesh(creaseRibbon(-W / 2, 0, 0, -flapLen, 0.018), creaseMaterial);
-  const rightCrease = new THREE.Mesh(creaseRibbon(W / 2, 0, 0, -flapLen, 0.018), creaseMaterial.clone());
+  const sealLocalY = -flapLen + 0.02;
+  const sealRadius = 0.33;
+  function creaseStop(ax, ay) {
+    const bx = 0;
+    const by = -flapLen;
+    let end = 1;
+    for (let step = 1; step <= 40; step += 1) {
+      const t = step / 40;
+      const x = ax + (bx - ax) * t;
+      const y = ay + (by - ay) * t;
+      if (Math.hypot(x, y - sealLocalY) <= sealRadius) {
+        end = Math.max(0, (step - 1) / 40);
+        break;
+      }
+    }
+    return [ax + (bx - ax) * end, ay + (by - ay) * end];
+  }
+  const leftStop = creaseStop(-W / 2 + flapInset, 0);
+  const rightStop = creaseStop(W / 2 - flapInset, 0);
+  const leftCrease = new THREE.Mesh(creaseRibbon(-W / 2 + flapInset, 0, leftStop[0], leftStop[1], 0.01), creaseMaterial);
+  const rightCrease = new THREE.Mesh(creaseRibbon(W / 2 - flapInset, 0, rightStop[0], rightStop[1], 0.01), creaseMaterial.clone());
   leftCrease.position.z = 0.003;
   rightCrease.position.z = 0.003;
+  leftCrease.renderOrder = 2;
+  rightCrease.renderOrder = 2;
   flapEdge.add(leftCrease, rightCrease);
   flapPivot.add(flapEdge);
 
@@ -476,8 +522,9 @@ export async function createEnvelopeExperience(canvas, hooks) {
       depthWrite: false,
     })
   );
-  flapShade.position.set(0.01, -0.03, -0.012);
-  flapShade.scale.set(1.02, 1.02, 1);
+  flapShade.position.set(0.006, -0.02, -0.012);
+  flapShade.scale.set(0.985, 0.985, 1);
+  flapShade.renderOrder = 1;
   flapPivot.add(flapShade);
 
   const pocketSeams = new THREE.Group();
@@ -491,6 +538,11 @@ export async function createEnvelopeExperience(canvas, hooks) {
   const seamRight = new THREE.Mesh(creaseRibbon(W / 2, -H / 2, 0, pocketTop - 0.1, 0.014), seamMaterial.clone());
   seamLeft.position.z = 0.104;
   seamRight.position.z = 0.104;
+  seamLeft.renderOrder = 1;
+  seamRight.renderOrder = 1;
+  seamMaterial.opacity = 0;
+  seamLeft.material.opacity = 0;
+  seamRight.material.opacity = 0;
   pocketSeams.add(seamLeft, seamRight);
   envelope.add(pocketSeams);
 
@@ -501,10 +553,12 @@ export async function createEnvelopeExperience(canvas, hooks) {
       transparent: true,
       roughness: 0.42,
       metalness: 0.04,
-      depthWrite: false,
+      depthWrite: true,
+      depthTest: true,
     })
   );
-  seal.position.set(0, -flapLen + 0.02, 0.028);
+  seal.position.set(0, -flapLen + 0.02, 0.046);
+  seal.renderOrder = 20;
   flapPivot.add(seal);
 
   const hint = new THREE.Mesh(
@@ -515,7 +569,8 @@ export async function createEnvelopeExperience(canvas, hooks) {
       depthWrite: false,
     })
   );
-  hint.position.set(0, seal.position.y - 0.58, 0.03);
+  hint.position.set(0, seal.position.y - 0.58, 0.05);
+  hint.renderOrder = 21;
   flapPivot.add(hint);
 
   const shadow = new THREE.Mesh(
@@ -553,27 +608,50 @@ export async function createEnvelopeExperience(canvas, hooks) {
     targetPos.set(0, dist * Math.sin(elevation) + lookY, dist * Math.cos(elevation));
   }
 
+  function layoutClosedHint(closedDist, tan, aspect) {
+    const visH = 2 * closedDist * tan;
+    const visW = visH * aspect;
+    const hintW = Math.min(1.72, visW * 0.78);
+    const hintH = Math.min(0.34, hintW * (0.41 / 1.92) * 1.15);
+    hint.scale.set(hintW / 1.92, hintH / 0.41, 1);
+    const sealEnvY = H / 2 + seal.position.y;
+    const hintHalf = hintH / 2;
+    let hintEnvY = sealEnvY - 0.31 - 0.07 - hintHalf;
+    const lookLocalY = cameraClosedLook.y - envelope.position.y;
+    const visBottom = lookLocalY - visH / 2 + 0.05;
+    if (hintEnvY - hintHalf < visBottom) hintEnvY = visBottom + hintHalf;
+    hint.position.y = hintEnvY - H / 2;
+  }
+
   function fitCamera() {
     const aspect = camera.aspect || 1;
     const fov = THREE.MathUtils.degToRad(camera.fov);
     const tan = Math.tan(fov / 2);
-    const closedFrac = aspect < 0.85 ? 0.845 : 0.42;
-    let closedDist = (W / closedFrac) / (2 * tan * aspect);
-    const closedVisibleH = 2 * closedDist * tan;
-    const closedSpan = H * 1.08;
-    if (closedSpan > closedVisibleH * 0.9) closedDist *= closedSpan / (closedVisibleH * 0.9);
+    const overscan = 1.05;
+    const closedDist = Math.min(
+      (H / overscan) / (2 * tan),
+      (W / overscan) / (2 * tan * aspect)
+    );
+    const visH = 2 * closedDist * tan;
+    const sealEnvY = H / 2 + (-flapLen + 0.02);
+    const hintBottom = sealEnvY - 0.31 - 0.48;
+    let lookLocalY = 0;
+    if (hintBottom < -visH / 2 + 0.06) lookLocalY = hintBottom - 0.06 + visH / 2;
+    const maxShift = Math.max(0, (H * 0.98 - visH) / 2);
+    lookLocalY = Math.max(-maxShift, Math.min(maxShift, lookLocalY));
+    cameraClosedLook.set(0, envelope.position.y + lookLocalY, 0);
 
     const openSpan = H + flapLen * 1.42;
     let openDist = openSpan / (0.9 * 2 * tan);
     const openFrac = aspect < 0.85 ? 0.7 : 0.32;
     const openWidthDist = (W / openFrac) / (2 * tan * aspect);
-    openDist = Math.max(openDist, openWidthDist, closedDist * 1.16);
+    openDist = Math.max(openDist, openWidthDist, closedDist * 1.45);
 
-    const closedElevation = aspect < 0.85 ? 0.22 : 0.2;
     const openElevation = aspect < 0.85 ? 0.4 : 0.36;
-    placeCamera(closedDist, closedElevation, cameraClosedLook.y, cameraClosedPos);
+    placeCamera(closedDist, 0, cameraClosedLook.y, cameraClosedPos);
     placeCamera(openDist, openElevation, cameraOpenLook.y, cameraOpenPos);
     cameraBase.copy(cameraClosedPos);
+    layoutClosedHint(closedDist, tan, aspect);
   }
 
   function visibleInviteAspect() {
@@ -697,7 +775,7 @@ export async function createEnvelopeExperience(canvas, hooks) {
     envelope.position.z = leave * 0.15;
 
     seal.scale.setScalar(1 - press * 0.045 + unseal * 0.04);
-    seal.position.z = 0.028 + unseal * 0.42;
+    seal.position.z = 0.046 + unseal * 0.42;
     seal.material.opacity = 1 - unseal;
     seal.visible = unseal < 0.995;
 
@@ -707,11 +785,16 @@ export async function createEnvelopeExperience(canvas, hooks) {
     flapPivot.rotation.x = -flap * Math.PI * 0.99;
     const flapClear = easeOutCubic(span(flap, 0.5, 0.88));
     flapPivot.position.z = flapClosedZ - flapClear * 0.28;
-    leftCrease.material.opacity = 0.42 * (1 - flap * 0.45);
-    rightCrease.material.opacity = 0.42 * (1 - flap * 0.45);
-    flapShade.material.opacity = 0.2 * (1 - flap);
-    seamLeft.material.opacity = 0.34 * (1 - leave);
-    seamRight.material.opacity = 0.34 * (1 - leave);
+    leftCrease.material.opacity = 0.2 * (1 - flap * 0.35);
+    rightCrease.material.opacity = 0.2 * (1 - flap * 0.35);
+    flapShade.material.opacity = 0.08 * (1 - flap);
+    const pocketReveal = easeOutCubic(span(flap, 0.18, 0.62));
+    const frontHide = easeOutCubic(span(flap, 0.02, 0.28));
+    closedFront.material.opacity = 1 - frontHide;
+    closedFront.visible = closedFront.material.opacity > 0.01;
+    lip.material.opacity = 0.7 * pocketReveal * (1 - leave);
+    seamLeft.material.opacity = 0.28 * pocketReveal * (1 - leave);
+    seamRight.material.opacity = 0.28 * pocketReveal * (1 - leave);
     shadow.material.opacity = 1 - leave;
 
     if (leave <= 0.001) {
