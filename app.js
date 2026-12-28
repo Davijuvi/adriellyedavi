@@ -139,7 +139,7 @@
       "DTSTART;TZID=America/Maceio:20270116T153000",
       "DTEND;TZID=America/Maceio:20270116T193000",
       "SUMMARY:Noivado de Adrielly e Davi",
-      "LOCATION:Casa da Tia Goretti\\, Rua das Pedras\\, depois da Escola Municipal Dr. Cláudio\\, Marechal Deodoro - AL",
+      "LOCATION:Casa da Tia Goretti\\, Rua das Pedras\\, próximo à Escola Municipal Dr. Cláudio\\, Marechal Deodoro - AL",
       "GEO:-9.748111;-35.876324",
       "DESCRIPTION:Noivado de Adrielly e Davi\\nhttps://maps.app.goo.gl/Gjhd4QLFgvyAfEpeA",
       "URL:https://maps.app.goo.gl/Gjhd4QLFgvyAfEpeA",
@@ -164,7 +164,7 @@
   const copyMapAddress = document.getElementById("copyMapAddress");
   const copyMapStatus = document.getElementById("copyMapStatus");
   const mapOptionGeo = document.getElementById("mapOptionGeo");
-  const copyText = "Casa da Tia Goretti - Rua das Pedras, depois da Escola Municipal Dr. Cláudio, Marechal Deodoro - AL (https://maps.app.goo.gl/Gjhd4QLFgvyAfEpeA)";
+  const copyText = "Casa da Tia Goretti - Rua das Pedras, próximo à Escola Municipal Dr. Cláudio, Marechal Deodoro - AL (https://maps.app.goo.gl/Gjhd4QLFgvyAfEpeA)";
   const isAndroid = /Android/i.test(navigator.userAgent);
   let lastFocus = null;
   let copyResetTimer = 0;
